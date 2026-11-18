@@ -59,7 +59,10 @@ services:
     environment:
       DATABASE_URL: postgres://${AUTH_USER}:${AUTH_PASSWORD}@postgres:5432/dockloud_auth?sslmode=disable
       CACHE_URL: redis://redis:6379/0
+
       JWT_AUTH_KEY: ${JWT_AUTH_KEY}
+      AUTH_SERVICE_KEY: ${AUTH_SERVICE_KEY}
+      GATEWAY_SERVICE_KEY: ${GATEWAY_SERVICE_KEY}
     depends_on:
       auth-migrate:
         condition: service_completed_successfully
@@ -89,9 +92,46 @@ services:
     environment:
       DATABASE_URL: postgres://${DOCUMENT_USER}:${DOCUMENT_PASSWORD}@postgres:5432/dockloud_document?sslmode=disable
       CACHE_URL: redis://redis:6379/1
+
       JWT_AUTH_KEY: ${JWT_AUTH_KEY}
+      DOCUMENT_SERVICE_KEY: ${DOCUMENT_SERVICE_KEY}
+      LINK_SERVICE_KEY: ${LINK_SERVICE_KEY}
+      GATEWAY_SERVICE_KEY: ${GATEWAY_SERVICE_KEY}
     depends_on:
       document-migrate:
+        condition: service_completed_successfully
+    restart: unless-stopped
+    healthcheck:
+      test: [ "CMD", "/app/grpc_health_probe", "-addr=:50150" ]
+      interval: 5s
+      timeout: 3s
+      retries: 3
+
+  link-migrate:
+    image: ghcr.io/dockloud/link:v1.0
+    container_name: link-migrate
+    command: [ "./migrate", "up" ]
+    environment:
+      DATABASE_URL: postgres://${LINK_USER}:${LINK_PASSWORD}@postgres:5432/dockloud_link?sslmode=disable
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: "no"
+
+  link:
+    image: ghcr.io/dockloud/link:v1.0
+    container_name: dockloud-link
+    ports:
+      - ":50150"
+    environment:
+      DATABASE_URL: postgres://${LINK_USER}:${LINK_PASSWORD}@postgres:5432/dockloud_link?sslmode=disable
+      CACHE_URL: redis://redis:6379/2
+
+      JWT_AUTH_KEY: ${JWT_AUTH_KEY}
+      LINK_SERVICE_KEY: ${LINK_SERVICE_KEY}
+      GATEWAY_SERVICE_KEY: ${GATEWAY_SERVICE_KEY}
+    depends_on:
+      link-migrate:
         condition: service_completed_successfully
     restart: unless-stopped
     healthcheck:
@@ -108,11 +148,15 @@ services:
     environment:
       AUTH_CONN_ADDR: auth:50150
       DOC_CONN_ADDR: document:50150
+
       JWT_AUTH_KEY: ${JWT_AUTH_KEY}
+      GATEWAY_SERVICE_KEY: ${GATEWAY_SERVICE_KEY}
     depends_on:
       auth:
         condition: service_healthy
       document:
+        condition: service_healthy
+      link:
         condition: service_healthy
     restart: unless-stopped
 
