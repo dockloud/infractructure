@@ -1,0 +1,22 @@
+service:
+  name: link
+  id: dockloud-link
+  container: link
+  port: :50150
+
+database:
+  user: link_user
+  name: dockloud_link
+  address: postgres:5432
+
+redis:
+  url: redis://redis:6379/2
+
+dependencies:
+  gateway:
+    name: gateway
+    id: dockloud-gateway
+  document:
+    name: document
+    id: dockloud-document
+    address: document:50150

@@ -1,25 +1,24 @@
+name: dockloud
+
 services:
   postgres:
     image: postgres:17-alpine
     container_name: dockloud-postgres
     restart: unless-stopped
     environment:
-      POSTGRES_USER: ${POSTGRES_USER}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
-      POSTGRES_DB: postgres
-      AUTH_USER: ${AUTH_USER}
-      AUTH_PASSWORD: ${AUTH_PASSWORD}
-      DOCUMENT_USER: ${DOCUMENT_USER}
-      DOCUMENT_PASSWORD: ${DOCUMENT_PASSWORD}
-      LINK_USER: ${LINK_USER}
-      LINK_PASSWORD: ${LINK_PASSWORD}
+      POSTGRES_PASSWORD_FILE: /run/secrets/main_db_password
+    secrets:
+      - main_db_password
+      - auth_db_password
+      - document_db_password
+      - link_db_password
     ports:
       - ":5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
       - ./postgres/init:/docker-entrypoint-initdb.d
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d postgres"]
+      test: ["CMD-SHELL", "pg_isready -U postgres -d postgres"]
       interval: 5s
       timeout: 5s
       retries: 5
@@ -40,29 +39,39 @@ services:
       retries: 5
 
   auth-migrate:
-    image: ghcr.io/dockloud/auth:v1.1
+    image: ghcr.io/dockloud/auth:latest
     container_name: auth-migrate
     command: [ "./migrate", "up" ]
     environment:
-      DATABASE_URL: postgres://${AUTH_USER}:${AUTH_PASSWORD}@postgres:5432/dockloud_auth?sslmode=disable
-      JWT_AUTH_KEY: ${JWT_AUTH_KEY}
+      - CONFIG_NAME=auth
+      - CONFIG_PATH=/etc/config
+    volumes:
+      - ./config:/etc/config:ro
+    secrets:
+      - auth_db_password
+      - user_auth_jwt_secret
+      - auth_jwt_secret
+      - gateway_jwt_secret
     depends_on:
       postgres:
         condition: service_healthy
     restart: "no"
 
   auth:
-    image: ghcr.io/dockloud/auth:v1.1
+    image: ghcr.io/dockloud/auth:latest
     container_name: dockloud-auth
     ports:
       - ":50150"
     environment:
-      DATABASE_URL: postgres://${AUTH_USER}:${AUTH_PASSWORD}@postgres:5432/dockloud_auth?sslmode=disable
-      CACHE_URL: redis://redis:6379/0
-
-      JWT_AUTH_KEY: ${JWT_AUTH_KEY}
-      AUTH_SERVICE_KEY: ${AUTH_SERVICE_KEY}
-      GATEWAY_SERVICE_KEY: ${GATEWAY_SERVICE_KEY}
+      - CONFIG_NAME=auth
+      - CONFIG_PATH=/etc/config
+    volumes:
+      - ./config:/etc/config:ro
+    secrets:
+      - user_auth_jwt_secret
+      - auth_db_password
+      - auth_jwt_secret
+      - gateway_jwt_secret
     depends_on:
       auth-migrate:
         condition: service_completed_successfully
@@ -74,29 +83,39 @@ services:
       retries: 3
 
   document-migrate:
-    image: ghcr.io/dockloud/document:v1.0
+    image: ghcr.io/dockloud/document:latest
     container_name: document-migrate
     command: [ "./migrate", "up" ]
     environment:
-      DATABASE_URL: postgres://${DOCUMENT_USER}:${DOCUMENT_PASSWORD}@postgres:5432/dockloud_document?sslmode=disable
+      - CONFIG_NAME=document
+      - CONFIG_PATH=/etc/config
+    volumes:
+      - ./config:/etc/config:ro
+    secrets:
+      - document_db_password
+      - document_jwt_secret
+      - link_jwt_secret
+      - gateway_jwt_secret
     depends_on:
       postgres:
         condition: service_healthy
     restart: "no"
 
   document:
-    image: ghcr.io/dockloud/document:v1.0
+    image: ghcr.io/dockloud/document:latest
     container_name: dockloud-document
     ports:
       - ":50150"
     environment:
-      DATABASE_URL: postgres://${DOCUMENT_USER}:${DOCUMENT_PASSWORD}@postgres:5432/dockloud_document?sslmode=disable
-      CACHE_URL: redis://redis:6379/1
-
-      JWT_AUTH_KEY: ${JWT_AUTH_KEY}
-      DOCUMENT_SERVICE_KEY: ${DOCUMENT_SERVICE_KEY}
-      LINK_SERVICE_KEY: ${LINK_SERVICE_KEY}
-      GATEWAY_SERVICE_KEY: ${GATEWAY_SERVICE_KEY}
+      - CONFIG_NAME=document
+      - CONFIG_PATH=/etc/config
+    volumes:
+      - ./config:/etc/config:ro
+    secrets:
+      - document_db_password
+      - document_jwt_secret
+      - link_jwt_secret
+      - gateway_jwt_secret
     depends_on:
       document-migrate:
         condition: service_completed_successfully
@@ -108,28 +127,37 @@ services:
       retries: 3
 
   link-migrate:
-    image: ghcr.io/dockloud/link:v1.0
+    image: ghcr.io/dockloud/link:latest
     container_name: link-migrate
     command: [ "./migrate", "up" ]
     environment:
-      DATABASE_URL: postgres://${LINK_USER}:${LINK_PASSWORD}@postgres:5432/dockloud_link?sslmode=disable
+      - CONFIG_NAME=link
+      - CONFIG_PATH=/etc/config
+    volumes:
+      - ./config:/etc/config:ro
+    secrets:
+      - link_db_password
+      - link_jwt_secret
+      - gateway_jwt_secret
     depends_on:
       postgres:
         condition: service_healthy
     restart: "no"
 
   link:
-    image: ghcr.io/dockloud/link:v1.0
+    image: ghcr.io/dockloud/link:latest
     container_name: dockloud-link
     ports:
       - ":50150"
     environment:
-      DATABASE_URL: postgres://${LINK_USER}:${LINK_PASSWORD}@postgres:5432/dockloud_link?sslmode=disable
-      CACHE_URL: redis://redis:6379/2
-
-      JWT_AUTH_KEY: ${JWT_AUTH_KEY}
-      LINK_SERVICE_KEY: ${LINK_SERVICE_KEY}
-      GATEWAY_SERVICE_KEY: ${GATEWAY_SERVICE_KEY}
+      - CONFIG_NAME=link
+      - CONFIG_PATH=/etc/config
+    volumes:
+      - ./config:/etc/config:ro
+    secrets:
+      - link_db_password
+      - link_jwt_secret
+      - gateway_jwt_secret
     depends_on:
       link-migrate:
         condition: service_completed_successfully
@@ -141,16 +169,18 @@ services:
       retries: 3
 
   gateway:
-    image: ghcr.io/dockloud/gateway:v1.0
+    image: ghcr.io/dockloud/gateway:latest
     container_name: dockloud-gateway
     ports:
       - "8080:8080"
     environment:
-      AUTH_CONN_ADDR: auth:50150
-      DOC_CONN_ADDR: document:50150
-
-      JWT_AUTH_KEY: ${JWT_AUTH_KEY}
-      GATEWAY_SERVICE_KEY: ${GATEWAY_SERVICE_KEY}
+      - CONFIG_NAME=gateway
+      - CONFIG_PATH=/etc/config
+    volumes:
+      - ./config:/etc/config:ro
+    secrets:
+      - user_auth_jwt_secret
+      - gateway_jwt_secret
     depends_on:
       auth:
         condition: service_healthy
@@ -163,3 +193,23 @@ services:
 volumes:
   postgres_data:
   redis_data:
+
+secrets:
+  main_db_password:
+    file: secrets/password/main_db_password.txt
+  auth_db_password:
+    file: secrets/password/auth_db_password.txt
+  auth_jwt_secret:
+    file: secrets/jwt/auth_jwt_secret.txt
+  document_db_password:
+    file: secrets/password/document_db_password.txt
+  document_jwt_secret:
+    file: secrets/jwt/document_jwt_secret.txt
+  gateway_jwt_secret:
+    file: secrets/jwt/gateway_jwt_secret.txt
+  link_db_password:
+    file: secrets/password/link_db_password.txt
+  link_jwt_secret:
+    file: secrets/jwt/link_jwt_secret.txt
+  user_auth_jwt_secret:
+    file: secrets/jwt/user_auth_jwt_secret.txt

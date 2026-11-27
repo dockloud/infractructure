@@ -1,0 +1,18 @@
+service:
+  name: auth
+  id: dockloud-auth
+  container: auth
+  port: :50150
+
+database:
+  user: auth_user
+  name: dockloud_auth
+  address: postgres:5432
+
+redis:
+  url: redis://redis:6379/0
+
+dependencies:
+  gateway:
+    name: gateway
+    id: dockloud-gateway

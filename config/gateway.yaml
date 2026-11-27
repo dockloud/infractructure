@@ -1,0 +1,20 @@
+service:
+  name: gateway
+  id: dockloud-gateway
+  port: :8080
+  timeout: 5
+  public_routes:
+    - /api/v1/auth/register
+    - /api/v1/auth/login
+    - /api/v1/link/document/
+
+dependencies:
+  auth:
+    name: auth
+    address: auth:50150
+  document:
+    name: document
+    address: document:50150
+  link:
+    name: link
+    address: link:50150
