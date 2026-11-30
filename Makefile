@@ -10,4 +10,4 @@ nuke-docker:
 	docker system prune -a --volumes -f # deletes all docker images, containers and volumes
 
 nuke-docker-gentle:
-	docker system prune -a -f # same but without volumes
+	docker system prune -a -f # same BUT without volumes
