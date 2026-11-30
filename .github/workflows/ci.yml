@@ -12,6 +12,26 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: Check SSH key secret
+        env:
+          DEPLOY_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+        run: |
+          if [ -z "$DEPLOY_KEY" ]; then
+          echo "ERROR: SSH key secret is empty!"
+          exit 1
+          fi
+          
+          echo "SSH key is available"
+          echo "Key length: ${#DEPLOY_KEY}"
+          
+          if [[ "$DEPLOY_KEY" == *"BEGIN OPENSSH PRIVATE KEY"* ]]; then
+          echo "Key format: OpenSSH"
+          elif [[ "$DEPLOY_KEY" == *"BEGIN RSA PRIVATE KEY"* ]]; then
+          echo "Key format: RSA"
+          else
+          echo "WARNING: Unknown key format"
+          fi
+
       - name: Copy files via SSH
         uses: appleboy/scp-action@v1
         with:
